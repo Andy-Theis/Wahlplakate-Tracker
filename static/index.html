@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SPD Plakat-Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --rot: #E3000F;
+    --dunkelrot: #a80009;
+    --schwarz: #111;
+    --dunkel: #1c1c1c;
+    --panel: #1f1f1f;
+    --border: rgba(255,255,255,0.09);
+    --positiv: #22c55e;
+    --negativ: #ef4444;
+    --weiss: #ffffff;
+    --text-dim: rgba(255,255,255,0.5);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    font-family: 'Barlow', sans-serif;
+    background: var(--schwarz);
+    color: var(--weiss);
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ─── HEADER ─────────────────────────────── */
+  header {
+    background: var(--rot);
+    padding: 0 14px;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 1000;
+    box-shadow: 0 3px 16px rgba(0,0,0,0.5);
+  }
+
+  .logo {
+    width: 36px; height: 36px;
+    background: white;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .logo span {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-weight: 800;
+    font-size: 12px;
+    color: var(--rot);
+    letter-spacing: -0.5px;
+  }
+
+  header h1 {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    flex: 1;
+  }
+
+  .header-stats {
+    display: flex;
+    gap: 6px;
+  }
+
+  .hstat {
+    background: rgba(0,0,0,0.28);
+    border-radius: 14px;
+    padding: 3px 10px 3px 7px;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .hstat-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+  }
+
+  /* ─── MAP ─────────────────────────────────── */
+  #map {
+    flex: 1;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Force leaflet tiles to show */
+  .leaflet-tile { opacity: 1 !important; }
+  .leaflet-tile-container { opacity: 1 !important; }
+
+  /* ─── CROSSHAIR ───────────────────────────── */
+  #crosshair {
+    position: fixed;
+    inset: 54px 0 0 0;
+    z-index: 800;
+    display: none;
+    pointer-events: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+  }
+  #crosshair.active { display: flex; }
+
+  .ch-ring {
+    width: 52px; height: 52px;
+    border: 2px solid rgba(227,0,15,0.8);
+    border-radius: 50%;
+    position: relative;
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(227,0,15,0.4); }
+    50%      { box-shadow: 0 0 0 10px rgba(227,0,15,0); }
+  }
+  .ch-ring::before, .ch-ring::after {
+    content: '';
+    position: absolute;
+    background: var(--rot);
+  }
+  .ch-ring::before {
+    width: 1.5px; height: 24px;
+    left: 50%; top: -14px;
+    transform: translateX(-50%);
+  }
+  .ch-ring::after {
+    height: 1.5px; width: 24px;
+    top: 50%; right: -14px;
+    transform: translateY(-50%);
+  }
+  /* second set of lines */
+  .ch-lines::before, .ch-lines::after {
+    content: '';
+    position: absolute;
+    background: var(--rot);
+  }
+  .ch-lines {
+    position: absolute;
+    inset: 0;
+  }
+  .ch-lines::before {
+    width: 1.5px; height: 24px;
+    left: 50%; bottom: -14px;
+    transform: translateX(-50%);
+  }
+  .ch-lines::after {
+    height: 1.5px; width: 24px;
+    top: 50%; left: -14px;
+    transform: translateY(-50%);
+  }
+
+  .ch-dot {
+    position: absolute;
+    width: 6px; height: 6px;
+    background: var(--rot);
+    border-radius: 50%;
+    top: 50%; left: 50%;
+    transform: translate(-50%,-50%);
+  }
+
+  .ch-hint {
+    background: rgba(15,15,15,0.82);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 20px;
+    padding: 8px 18px;
+    font-size: 13px;
+    font-weight: 500;
+    color: rgba(255,255,255,0.85);
+    letter-spacing: 0.2px;
+  }
+
+  /* ─── FLOATING BUTTONS ───────────────────── */
+  .fab {
+    position: fixed;
+    right: 18px;
+    bottom: 88px;
+    z-index: 900;
+    width: 58px; height: 58px;
+    background: var(--rot);
+    border: none;
+    border-radius: 50%;
+    color: white;
+    font-size: 26px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 4px 20px rgba(227,0,15,0.55);
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s;
+    display: grid;
+    place-items: center;
+  }
+  .fab.active {
+    background: #444;
+    transform: rotate(45deg);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  }
+  .fab:active { transform: scale(0.9); }
+  .fab.active:active { transform: rotate(45deg) scale(0.9); }
+
+  .locate-btn {
+    position: fixed;
+    right: 18px;
+    bottom: 158px;
+    z-index: 900;
+    width: 46px; height: 46px;
+    background: var(--dunkel);
+    border: 1.5px solid var(--border);
+    border-radius: 50%;
+    color: white;
+    font-size: 20px;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background 0.15s;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.4);
+  }
+  .locate-btn:active { background: #333; }
+
+  /* ─── CONFIRM PANEL ──────────────────────── */
+  .confirm-wrap {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    z-index: 1200;
+    pointer-events: none;
+  }
+
+  .confirm-panel {
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 16px 16px 20px;
+    pointer-events: all;
+    transform: translateY(100%);
+    transition: transform 0.35s cubic-bezier(0.34, 1.4, 0.64, 1);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -8px 40px rgba(0,0,0,0.5);
+  }
+  .confirm-panel.show { transform: translateY(0); }
+
+  .drag-handle {
+    width: 36px; height: 4px;
+    background: rgba(255,255,255,0.2);
+    border-radius: 2px;
+    margin: 0 auto 14px;
+  }
+
+  .confirm-panel h3 {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: rgba(255,255,255,0.85);
+    margin-bottom: 14px;
+    text-align: center;
+  }
+
+  .notiz-input {
+    width: 100%;
+    background: rgba(255,255,255,0.07);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: white;
+    font-family: 'Barlow', sans-serif;
+    font-size: 14px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    outline: none;
+    resize: none;
+  }
+  .notiz-input:focus { border-color: rgba(255,255,255,0.25); }
+  .notiz-input::placeholder { color: rgba(255,255,255,0.3); }
+
+  .btn-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    margin-bottom: 8px;
+  }
+
+  .btn {
+    padding: 14px 10px;
+    border: none;
+    border-radius: 12px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.12s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .btn:active { transform: scale(0.95); opacity: 0.85; }
+
+  .btn-pos { background: #166534; color: #4ade80; border: 1px solid #22c55e44; }
+  .btn-neg { background: #7f1d1d; color: #fca5a5; border: 1px solid #ef444444; }
+  .btn-cancel {
+    background: rgba(255,255,255,0.06);
+    color: rgba(255,255,255,0.55);
+    border: 1px solid var(--border);
+    grid-column: 1/-1;
+    padding: 10px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* ─── LEGEND ─────────────────────────────── */
+  .legend {
+    position: fixed;
+    left: 14px;
+    bottom: 88px;
+    z-index: 900;
+    background: rgba(18,18,18,0.88);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12px;
+    pointer-events: none;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  }
+  .leg-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: rgba(255,255,255,0.72);
+    font-weight: 500;
+  }
+  .leg-row + .leg-row { margin-top: 6px; }
+  .leg-dot {
+    width: 11px; height: 11px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.25);
+  }
+  .leg-dot.p { background: var(--positiv); }
+  .leg-dot.n { background: var(--negativ); }
+
+  /* ─── TOAST ──────────────────────────────── */
+  .toast {
+    position: fixed;
+    top: 64px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-12px);
+    background: rgba(15,15,15,0.92);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: white;
+    padding: 10px 20px;
+    border-radius: 30px;
+    font-size: 14px;
+    font-weight: 500;
+    z-index: 3000;
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.g { border-color: #22c55e66; }
+  .toast.r { border-color: #ef444466; }
+  .toast.b { border-color: #3b82f666; }
+
+  /* ─── LEAFLET POPUP OVERRIDES ────────────── */
+  .leaflet-popup-content-wrapper {
+    background: #1e1e1e !important;
+    color: white !important;
+    border: 1px solid rgba(255,255,255,0.1) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.6) !important;
+    padding: 0 !important;
+  }
+  .leaflet-popup-content {
+    margin: 0 !important;
+    width: auto !important;
+  }
+  .leaflet-popup-tip-container { display: none; }
+  .leaflet-popup-close-button {
+    color: rgba(255,255,255,0.5) !important;
+    font-size: 18px !important;
+    top: 8px !important;
+    right: 10px !important;
+  }
+
+  .popup {
+    padding: 14px 16px 12px;
+    min-width: 200px;
+  }
+  .popup-title {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    padding-right: 20px;
+  }
+  .popup-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 20px;
+    margin-bottom: 6px;
+  }
+  .popup-badge.p { background: rgba(34,197,94,0.15); color: #4ade80; }
+  .popup-badge.n { background: rgba(239,68,68,0.15); color: #fca5a5; }
+  .popup-notiz {
+    font-size: 12.5px;
+    color: rgba(255,255,255,0.55);
+    margin: 4px 0 6px;
+    font-style: italic;
+    line-height: 1.4;
+  }
+  .popup-time {
+    font-size: 11px;
+    color: rgba(255,255,255,0.3);
+    margin-bottom: 10px;
+  }
+  .popup-actions {
+    display: flex;
+    gap: 6px;
+  }
+  .popup-btn {
+    flex: 1;
+    padding: 8px 6px;
+    border: none;
+    border-radius: 8px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .popup-btn:active { opacity: 0.75; }
+  .popup-btn.toggle-pos { background: rgba(34,197,94,0.18); color: #4ade80; }
+  .popup-btn.toggle-neg { background: rgba(239,68,68,0.18); color: #fca5a5; }
+  .popup-btn.del { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.45); }
+
+  /* ─── CONNECTION STATUS ──────────────────── */
+  .conn-status {
+    position: fixed;
+    top: 62px; right: 12px;
+    z-index: 900;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: #22c55e;
+    border: 2px solid rgba(0,0,0,0.4);
+    transition: background 0.3s;
+    box-shadow: 0 0 6px currentColor;
+  }
+  .conn-status.offline { background: #ef4444; }
+  .conn-status.loading { background: #f59e0b; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><span>SPD</span></div>
+  <h1>Plakat-Tracker</h1>
+  <div class="header-stats">
+    <div class="hstat"><div class="hstat-dot" style="background:#22c55e"></div><span id="cnt-p">0</span></div>
+    <div class="hstat"><div class="hstat-dot" style="background:#ef4444"></div><span id="cnt-n">0</span></div>
+  </div>
+</header>
+
+<div id="map"></div>
+<div id="crosshair" class="crosshair-overlay">
+  <div class="ch-ring"><div class="ch-lines"></div><div class="ch-dot"></div></div>
+  <div class="ch-hint">Karte verschieben, dann Standort bestätigen</div>
+</div>
+
+<div class="conn-status" id="connDot" title="Server-Verbindung"></div>
+
+<button class="fab" id="fab">+</button>
+<button class="locate-btn" id="locBtn">📍</button>
+
+<div class="legend">
+  <div class="leg-row"><div class="leg-dot p"></div>Plakat hängt</div>
+  <div class="leg-row"><div class="leg-dot n"></div>Plakat fehlt</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="confirm-wrap">
+  <div class="confirm-panel" id="confirmPanel">
+    <div class="drag-handle"></div>
+    <h3>📌 Standort markieren</h3>
+    <textarea id="notizInput" class="notiz-input" rows="2"
+      placeholder="Notiz (optional) – z.B. Straßenname, Laternennummer…"></textarea>
+    <div class="btn-row">
+      <button class="btn btn-pos" id="btnPos">✅ Hängt</button>
+      <button class="btn btn-neg" id="btnNeg">❌ Fehlt</button>
+      <button class="btn btn-cancel" id="btnCancel">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  CONFIG – passe die URL an deinen Server an
+// ═══════════════════════════════════════════
+const API = window.location.origin + '/api/plakate';
+
+// ═══════════════════════════════════════════
+//  MAP  (OpenStreetMap – echte Straßenkarte)
+// ═══════════════════════════════════════════
+const map = L.map('map', {
+  center: [51.4, 10.0],
+  zoom: 6,
+  zoomControl: false,
+  preferCanvas: false
+});
+
+// OpenStreetMap Standard-Tiles (Straßenkarte)
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  crossOrigin: true
+}).addTo(map);
+
+L.control.zoom({ position: 'topright' }).addTo(map);
+
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+let placing = false;
+let markers = {}; // id → { data, leafletMarker }
+let lastTs  = 0;
+
+// ═══════════════════════════════════════════
+//  ICONS
+// ═══════════════════════════════════════════
+function makeIcon(status) {
+  const c = status === 'positiv' ? '#22c55e' : '#ef4444';
+  const shadow = status === 'positiv' ? '0 4px 12px rgba(34,197,94,0.5)' : '0 4px 12px rgba(239,68,68,0.5)';
+  const inner  = status === 'positiv' ? '✓' : '✗';
+  const html = `
+    <div style="
+      width:32px;height:40px;
+      display:flex;flex-direction:column;align-items:center;
+    ">
+      <div style="
+        width:32px;height:32px;
+        background:${c};
+        border-radius:50% 50% 50% 0;
+        transform:rotate(-45deg);
+        box-shadow:${shadow};
+        border:2.5px solid rgba(255,255,255,0.9);
+        display:grid;place-items:center;
+      ">
+        <span style="transform:rotate(45deg);color:white;font-size:14px;font-weight:900;">${inner}</span>
+      </div>
+      <div style="width:3px;height:8px;background:${c};margin-top:-1px;border-radius:0 0 2px 2px;"></div>
+    </div>`;
+  return L.divIcon({
+    html,
+    className: '',
+    iconSize: [32, 40],
+    iconAnchor: [16, 40],
+    popupAnchor: [0, -42]
+  });
+}
+
+// ═══════════════════════════════════════════
+//  POPUP CONTENT
+// ═══════════════════════════════════════════
+function popupHtml(d) {
+  const isPos   = d.status === 'positiv';
+  const badgeCls = isPos ? 'p' : 'n';
+  const label   = isPos ? '✅ Plakat hängt' : '❌ Plakat fehlt';
+  const toggleLbl = isPos ? '⚠️ Als fehlend' : '✅ Als vorhanden';
+  const toggleCls = isPos ? 'toggle-neg' : 'toggle-pos';
+  const timeStr = new Date(d.geaendert_am + 'Z').toLocaleString('de-DE',{
+    day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'
+  });
+  const notizHtml = d.notiz ? `<div class="popup-notiz">${escHtml(d.notiz)}</div>` : '';
+  return `<div class="popup">
+    <div class="popup-title">📌 Plakat-Standort</div>
+    <div class="popup-badge ${badgeCls}">${label}</div>
+    ${notizHtml}
+    <div class="popup-time">Aktualisiert: ${timeStr}</div>
+    <div class="popup-actions">
+      <button class="popup-btn ${toggleCls}" onclick="toggleStatus('${d.id}')">${toggleLbl}</button>
+      <button class="popup-btn del" onclick="deleteMarker('${d.id}')">🗑</button>
+    </div>
+  </div>`;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ═══════════════════════════════════════════
+//  ADD / UPDATE / REMOVE MARKER ON MAP
+// ═══════════════════════════════════════════
+function addToMap(d) {
+  const lm = L.marker([d.lat, d.lng], { icon: makeIcon(d.status) }).addTo(map);
+  lm.bindPopup(popupHtml(d), { maxWidth: 260 });
+  markers[d.id] = { data: d, lm };
+}
+
+function updateOnMap(d) {
+  const m = markers[d.id];
+  if (!m) { addToMap(d); return; }
+  m.lm.setIcon(makeIcon(d.status));
+  m.lm.setPopupContent(popupHtml(d));
+  m.data = d;
+}
+
+function removeFromMap(id) {
+  if (markers[id]) {
+    markers[id].lm.remove();
+    delete markers[id];
+  }
+}
+
+// ═══════════════════════════════════════════
+//  API CALLS
+// ═══════════════════════════════════════════
+function setConn(state) {
+  const d = document.getElementById('connDot');
+  d.className = 'conn-status ' + (state === 'ok' ? '' : state);
+}
+
+async function fetchAll() {
+  try {
+    setConn('loading');
+    const r = await fetch(API);
+    if (!r.ok) throw new Error();
+    const list = await r.json();
+    setConn('ok');
+    // add/update
+    const ids = new Set();
+    list.forEach(d => {
+      ids.add(d.id);
+      if (!markers[d.id]) addToMap(d);
+      else if (d.geaendert_am !== markers[d.id].data.geaendert_am) updateOnMap(d);
+    });
+    // remove deleted ones
+    Object.keys(markers).forEach(id => { if (!ids.has(id)) removeFromMap(id); });
+    updateStats();
+  } catch {
+    setConn('offline');
+  }
+}
+
+async function upsert(payload) {
+  const r = await fetch(API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  return r.ok;
+}
+
+window.toggleStatus = async function(id) {
+  const m = markers[id];
+  if (!m) return;
+  const newStatus = m.data.status === 'positiv' ? 'negativ' : 'positiv';
+  const ok = await upsert({ ...m.data, status: newStatus });
+  if (ok) {
+    await fetchAll();
+    // reopen popup if map still has it
+    if (markers[id]) {
+      markers[id].lm.openPopup();
+    }
+    showToast(newStatus === 'positiv' ? '✅ Als vorhanden markiert' : '⚠️ Als fehlend gemeldet',
+              newStatus === 'positiv' ? 'g' : 'r');
+  }
+};
+
+window.deleteMarker = async function(id) {
+  if (!confirm('Diesen Standort wirklich löschen?')) return;
+  const r = await fetch(API + '/' + id, { method: 'DELETE' });
+  if (r.ok) {
+    removeFromMap(id);
+    updateStats();
+    showToast('🗑 Standort gelöscht', '');
+  }
+};
+
+// ═══════════════════════════════════════════
+//  PLACEMENT FLOW
+// ═══════════════════════════════════════════
+const fab          = document.getElementById('fab');
+const confirmPanel = document.getElementById('confirmPanel');
+const crosshair    = document.getElementById('crosshair');
+const notizInput   = document.getElementById('notizInput');
+
+function enterPlacing() {
+  placing = true;
+  fab.classList.add('active');
+  crosshair.classList.add('active');
+  confirmPanel.classList.add('show');
+  notizInput.value = '';
+}
+
+function exitPlacing() {
+  placing = false;
+  fab.classList.remove('active');
+  crosshair.classList.remove('active');
+  confirmPanel.classList.remove('show');
+}
+
+fab.addEventListener('click', () => placing ? exitPlacing() : enterPlacing());
+document.getElementById('btnCancel').addEventListener('click', exitPlacing);
+
+async function place(status) {
+  const c = map.getCenter();
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+  const payload = {
+    id,
+    lat: parseFloat(c.lat.toFixed(6)),
+    lng: parseFloat(c.lng.toFixed(6)),
+    status,
+    notiz: notizInput.value.trim()
+  };
+  exitPlacing();
+  const ok = await upsert(payload);
+  if (ok) {
+    await fetchAll();
+    // zoom to new marker
+    map.setView([payload.lat, payload.lng], Math.max(map.getZoom(), 16));
+    showToast(status === 'positiv' ? '✅ Plakat eingetragen!' : '⚠️ Fehlender Standort gemeldet',
+              status === 'positiv' ? 'g' : 'r');
+  } else {
+    showToast('❌ Fehler beim Speichern', 'r');
+  }
+}
+
+document.getElementById('btnPos').addEventListener('click', () => place('positiv'));
+document.getElementById('btnNeg').addEventListener('click', () => place('negativ'));
+
+// ═══════════════════════════════════════════
+//  LOCATE
+// ═══════════════════════════════════════════
+document.getElementById('locBtn').addEventListener('click', () => {
+  if (!navigator.geolocation) { showToast('GPS nicht verfügbar', 'r'); return; }
+  showToast('📍 Standort wird ermittelt…', 'b');
+  navigator.geolocation.getCurrentPosition(
+    p => { map.setView([p.coords.latitude, p.coords.longitude], 16); showToast('📍 Standort gefunden', 'g'); },
+    () => showToast('Standort nicht verfügbar', 'r'),
+    { enableHighAccuracy: true, timeout: 8000 }
+  );
+});
+
+// ═══════════════════════════════════════════
+//  STATS
+// ═══════════════════════════════════════════
+function updateStats() {
+  let p = 0, n = 0;
+  Object.values(markers).forEach(m => {
+    if (m.data.status === 'positiv') p++; else n++;
+  });
+  document.getElementById('cnt-p').textContent = p;
+  document.getElementById('cnt-n').textContent = n;
+}
+
+// ═══════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════
+let toastTimer;
+function showToast(msg, cls) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast ' + cls;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ═══════════════════════════════════════════
+//  INIT + POLLING
+// ═══════════════════════════════════════════
+(async () => {
+  // Try to get user location first
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      p => map.setView([p.coords.latitude, p.coords.longitude], 14),
+      () => {} // fallback: stay at Germany view
+    );
+  }
+
+  await fetchAll();
+  // Poll every 10 seconds for changes by other users
+  setInterval(fetchAll, 10000);
+})();
+</script>
+</body>
+</html>
