@@ -1,0 +1,32 @@
+# Datenbank (enthält echte Standortdaten - nicht ins Repository!)
+plakate.db
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+
+# Node (nicht benötigt)
+node_modules/
+package.json
+package-lock.json
+
+# Betriebssystem
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+nohup.out
